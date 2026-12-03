@@ -1,0 +1,45 @@
+name: publier-a-heure-fixe
+on:
+  workflow_dispatch:
+    inputs:
+      c1: {description: "conteneur Instagram 1", required: true}
+      t1: {description: "heure UTC 1 (ISO)", required: true}
+      c2: {description: "conteneur Instagram 2", required: false, default: ""}
+      t2: {description: "heure UTC 2 (ISO)", required: false, default: ""}
+jobs:
+  premier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Attendre puis publier
+        env: {IG_TOKEN: "${{ secrets.IG_TOKEN }}", C: "${{ inputs.c1 }}", T: "${{ inputs.t1 }}"}
+        run: |
+          set -u
+          API=https://graph.facebook.com/v27.0; IG=17841460896564333
+          w=$(( $(date -u -d "$T" +%s) - $(date -u +%s) )); echo "attente ${w}s jusqu'a $T"; [ $w -gt 0 ] && sleep $w
+          for i in 1 2 3; do
+            r=$(curl -s -X POST "$API/$IG/media_publish" -H "Authorization: Bearer $IG_TOKEN" -d "creation_id=$C"); echo "essai $i : $r"
+            id=$(echo "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
+            if [ -n "$id" ]; then curl -s "$API/$id?fields=permalink,timestamp" -H "Authorization: Bearer $IG_TOKEN"; echo; exit 0; fi
+            sleep 60
+          done
+          exit 1
+  second:
+    needs: premier
+    if: ${{ always() && inputs.c2 != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 360
+    steps:
+      - name: Attendre puis publier
+        env: {IG_TOKEN: "${{ secrets.IG_TOKEN }}", C: "${{ inputs.c2 }}", T: "${{ inputs.t2 }}"}
+        run: |
+          set -u
+          API=https://graph.facebook.com/v27.0; IG=17841460896564333
+          w=$(( $(date -u -d "$T" +%s) - $(date -u +%s) )); echo "attente ${w}s jusqu'a $T"; [ $w -gt 0 ] && sleep $w
+          for i in 1 2 3; do
+            r=$(curl -s -X POST "$API/$IG/media_publish" -H "Authorization: Bearer $IG_TOKEN" -d "creation_id=$C"); echo "essai $i : $r"
+            id=$(echo "$r" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("id",""))')
+            if [ -n "$id" ]; then curl -s "$API/$id?fields=permalink,timestamp" -H "Authorization: Bearer $IG_TOKEN"; echo; exit 0; fi
+            sleep 60
+          done
+          exit 1
